@@ -1,0 +1,11 @@
+name: StrefaRadioaktywna
+version: 1.0.0
+main: pl.serwer.radiacja.RadiacjaPlugin
+api-version: '1.21'
+commands:
+  strefa:
+    description: Zarzadzanie strefa radioaktywna
+    permission: radiacja.admin
+  jod:
+    description: Nadaje Plyn Lugola
+    permission: radiacja.admin
