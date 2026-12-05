@@ -47,6 +47,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Objects.requireNonNull(getCommand("strefa")).setExecutor(this);
         Objects.requireNonNull(getCommand("jod")).setExecutor(this);
         Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
+        Objects.requireNonNull(getCommand("usungrzybek")).setExecutor(this);
 
         if (getConfig().getBoolean("jod.crafting-wlaczony", true)) {
             zarejestrujReceptureJodu();
@@ -204,7 +205,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     radiacjaGracza.put(uuid, rad);
                 }
 
-                aktualizujPasek(p, rad, jod, grzybek, (int) Math.round(dystans));
+                aktualizujPasek(p, true, rad, jod, grzybek, (int) Math.round(dystans));
 
                 if (grzybek <= 0) {
                     if (rad >= 40.0) {
@@ -218,12 +219,12 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     }
                 }
             } else if (grzybek > 0) {
-                aktualizujPasek(p, 0.0, jod, grzybek, (int) Math.round(dystans));
+                aktualizujPasek(p, false, 0.0, jod, grzybek, (int) Math.round(dystans));
             } else if (rad > 0.0) {
                 rad = Math.max(0.0, rad - spadek);
                 radiacjaGracza.put(uuid, rad);
                 if (rad > 0.0) {
-                    aktualizujPasek(p, rad, jod, 0, (int) Math.round(dystans));
+                    aktualizujPasek(p, false, rad, jod, 0, (int) Math.round(dystans));
                 } else {
                     usunPasek(uuid);
                 }
@@ -233,7 +234,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         }
     }
 
-    private void aktualizujPasek(Player p, double rad, int jod, int grzybek, int dystans) {
+    private void aktualizujPasek(Player p, boolean wStrefie, double rad, int jod, int grzybek, int dystans) {
         UUID uuid = p.getUniqueId();
         BossBar bar = paskiGraczy.computeIfAbsent(uuid, k -> {
             BossBar b = Bukkit.createBossBar("", BarColor.RED, BarStyle.SEGMENTED_10);
@@ -241,22 +242,41 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return b;
         });
 
-        String tekst;
+        String grzybekInfo = "";
         if (grzybek > 0) {
             int min = grzybek / 60;
             int sek = grzybek % 60;
-            String czasFormat = String.format("%d:%02d", min, sek);
+            grzybekInfo = " | " + ChatColor.GOLD + "Grzybek: " + String.format("%d:%02d", min, sek);
+        }
+
+        String tekst;
+        if (wStrefie) {
+            if (grzybek > 0) {
+                bar.setColor(BarColor.YELLOW);
+                tekst = ChatColor.RED + "STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| " +
+                        ChatColor.GREEN + "Radiacja: 0% " + ChatColor.GRAY + "| Dystans: " + dystans + "m" + grzybekInfo;
+            } else if (jod > 0) {
+                bar.setColor(BarColor.GREEN);
+                tekst = ChatColor.RED + "STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| " +
+                        ChatColor.GREEN + "Jod: " + jod + "s " + ChatColor.GRAY + "| " +
+                        ChatColor.YELLOW + "Radiacja: " + Math.round(rad) + "%";
+            } else {
+                bar.setColor(rad >= 70 ? BarColor.PURPLE : BarColor.RED);
+                tekst = ChatColor.RED + "" + ChatColor.BOLD + "STREFA RADIOAKTYWNA: " + Math.round(rad) + "% " +
+                        ChatColor.GRAY + "| Dystans: " + dystans + "m";
+            }
+        } else if (grzybek > 0) {
             bar.setColor(BarColor.YELLOW);
-            tekst = ChatColor.GOLD + "Grzybek (ochrona): " + czasFormat + ChatColor.GRAY + " | " +
-                    ChatColor.GREEN + "Radiacja: 0%";
+            tekst = ChatColor.GOLD + "Ochrona Grzybka: " +
+                    String.format("%d:%02d", grzybek / 60, grzybek % 60) +
+                    ChatColor.GRAY + " | " + ChatColor.GREEN + "Radiacja: 0%";
         } else if (jod > 0) {
             bar.setColor(BarColor.GREEN);
             tekst = ChatColor.GREEN + "Ochrona Jodu: " + jod + "s " + ChatColor.GRAY + "| " +
                     ChatColor.YELLOW + "Radiacja: " + Math.round(rad) + "%";
         } else {
             bar.setColor(rad >= 70 ? BarColor.PURPLE : BarColor.RED);
-            tekst = ChatColor.RED + "" + ChatColor.BOLD + "PROMIENIOWANIE: " + Math.round(rad) + "% " +
-                    ChatColor.GRAY + "| Dystans: " + dystans + "m";
+            tekst = ChatColor.RED + "PROMIENIOWANIE: " + Math.round(rad) + "%";
         }
 
         bar.setTitle(tekst);
@@ -270,6 +290,22 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("usungrzybek")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może używać tej komendy.");
+                return true;
+            }
+            Player cel = args.length > 0 ? Bukkit.getPlayer(args[0]) : (sender instanceof Player ? (Player) sender : null);
+            if (cel == null) {
+                sender.sendMessage(ChatColor.RED + "Podaj poprawnego gracza online.");
+                return true;
+            }
+            czasGrzybkaGracza.remove(cel.getUniqueId());
+            sender.sendMessage(ChatColor.GREEN + "Usunięto efekt Grzybka graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.YELLOW + "Efekt Grzybka został usunięty.");
+            return true;
+        }
+
         if (command.getName().equalsIgnoreCase("grzybek")) {
             if (!sender.isOp()) {
                 sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może używać tej komendy.");
