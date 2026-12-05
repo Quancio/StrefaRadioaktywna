@@ -10,11 +10,15 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -28,22 +32,27 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
     private final Map<UUID, Double> radiacjaGracza = new HashMap<>();
     private final Map<UUID, Integer> czasJoduGracza = new HashMap<>();
+    private final Map<UUID, Integer> czasGrzybkaGracza = new HashMap<>();
     private final Map<UUID, BossBar> paskiGraczy = new HashMap<>();
     private NamespacedKey kluczJodu;
+    private NamespacedKey kluczGrzybka;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         kluczJodu = new NamespacedKey(this, "plyn_lugola");
+        kluczGrzybka = new NamespacedKey(this, "grzybek_ochrona");
 
         Bukkit.getPluginManager().registerEvents(this, this);
         Objects.requireNonNull(getCommand("strefa")).setExecutor(this);
         Objects.requireNonNull(getCommand("jod")).setExecutor(this);
+        Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
 
         if (getConfig().getBoolean("jod.crafting-wlaczony", true)) {
             zarejestrujReceptureJodu();
         }
 
+        zastosujBorder();
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         getLogger().info("StrefaRadioaktywna uruchomiona!");
     }
@@ -54,6 +63,27 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             bar.removeAll();
         }
         paskiGraczy.clear();
+    }
+
+    private void zastosujBorder() {
+        if (!getConfig().getBoolean("strefa.wlacz-border", true)) {
+            return;
+        }
+        String nazwaSwiata = getConfig().getString("strefa.swiat", "world");
+        World swiat = Bukkit.getWorld(nazwaSwiata);
+        if (swiat == null) {
+            getLogger().warning("Nie znaleziono swiata: " + nazwaSwiata);
+            return;
+        }
+        double sx = getConfig().getDouble("strefa.srodek-x", 0.0);
+        double sz = getConfig().getDouble("strefa.srodek-z", 0.0);
+        double promien = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
+
+        WorldBorder border = swiat.getWorldBorder();
+        border.setCenter(sx, sz);
+        border.setSize(promien * 2.0);
+        border.setWarningDistance(15);
+        border.setDamageAmount(0.0);
     }
 
     private void zarejestrujReceptureJodu() {
@@ -83,6 +113,21 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         return item;
     }
 
+    public ItemStack stworzGrzybek(int ilosc) {
+        ItemStack item = new ItemStack(Material.BROWN_MUSHROOM, ilosc);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(ChatColor.GOLD + "" + ChatColor.BOLD + "Grzybek");
+            meta.setLore(Arrays.asList(
+                    ChatColor.GRAY + "Kliknij prawym przyciskiem, aby zjeść.",
+                    ChatColor.YELLOW + "Anuluje promieniowanie na 5 minut."
+            ));
+            meta.getPersistentDataContainer().set(kluczGrzybka, PersistentDataType.BYTE, (byte) 1);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
     @EventHandler
     public void onWypicieJodu(PlayerItemConsumeEvent event) {
         ItemStack item = event.getItem();
@@ -100,6 +145,30 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
             p.sendMessage(ChatColor.DARK_GREEN + "Wypiłeś Płyn Lugola! Ochrona aktywna przez " + czas + "s.");
         }
+    }
+
+    @EventHandler
+    public void onZjedzenieGrzybka(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+
+        ItemStack item = event.getItem();
+        if (item == null || item.getType() != Material.BROWN_MUSHROOM || !item.hasItemMeta()) return;
+        if (!item.getItemMeta().getPersistentDataContainer().has(kluczGrzybka, PersistentDataType.BYTE)) return;
+
+        event.setCancelled(true);
+
+        Player p = event.getPlayer();
+        UUID uuid = p.getUniqueId();
+
+        item.setAmount(item.getAmount() - 1);
+        czasGrzybkaGracza.put(uuid, 300);
+        radiacjaGracza.put(uuid, 0.0);
+        p.removePotionEffect(PotionEffectType.NAUSEA);
+        p.removePotionEffect(PotionEffectType.POISON);
+        p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_EAT, 1.0f, 1.0f);
+        p.sendMessage(ChatColor.GOLD + "Zjadłeś Grzybka! Promieniowanie anulowane na 5 minut.");
     }
 
     @EventHandler
@@ -123,6 +192,13 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 continue;
             }
 
+            int grzybek = czasGrzybkaGracza.getOrDefault(uuid, 0);
+            if (grzybek > 0) {
+                grzybek = grzybek - 1;
+                czasGrzybkaGracza.put(uuid, grzybek);
+                radiacjaGracza.put(uuid, 0.0);
+            }
+
             int jod = czasJoduGracza.getOrDefault(uuid, 0);
             if (jod > 0) {
                 czasJoduGracza.put(uuid, jod - 1);
@@ -142,27 +218,34 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             double rad = radiacjaGracza.getOrDefault(uuid, 0.0);
 
             if (wStrefie) {
-                if (jod <= 0) {
+                if (grzybek > 0) {
+                    rad = 0.0;
+                    radiacjaGracza.put(uuid, 0.0);
+                } else if (jod <= 0) {
                     rad = Math.min(100.0, rad + przyrost);
                     radiacjaGracza.put(uuid, rad);
                 }
 
-                aktualizujPasek(p, rad, jod, (int) Math.round(dystans));
+                aktualizujPasek(p, rad, jod, grzybek, (int) Math.round(dystans));
 
-                if (rad >= 40.0) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 60, 0, true, false));
+                if (grzybek <= 0) {
+                    if (rad >= 40.0) {
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.NAUSEA, 60, 0, true, false));
+                    }
+                    if (rad >= 70.0) {
+                        p.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 60, 0, true, false));
+                    }
+                    if (rad >= 100.0) {
+                        p.damage(4.0);
+                    }
                 }
-                if (rad >= 70.0) {
-                    p.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 60, 0, true, false));
-                }
-                if (rad >= 100.0) {
-                    p.damage(4.0);
-                }
+            } else if (grzybek > 0) {
+                aktualizujPasek(p, 0.0, jod, grzybek, (int) Math.round(dystans));
             } else if (rad > 0.0) {
                 rad = Math.max(0.0, rad - spadek);
                 radiacjaGracza.put(uuid, rad);
                 if (rad > 0.0) {
-                    aktualizujPasek(p, rad, jod, (int) Math.round(dystans));
+                    aktualizujPasek(p, rad, jod, 0, (int) Math.round(dystans));
                 } else {
                     usunPasek(uuid);
                 }
@@ -172,7 +255,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         }
     }
 
-    private void aktualizujPasek(Player p, double rad, int jod, int dystans) {
+    private void aktualizujPasek(Player p, double rad, int jod, int grzybek, int dystans) {
         UUID uuid = p.getUniqueId();
         BossBar bar = paskiGraczy.computeIfAbsent(uuid, k -> {
             BossBar b = Bukkit.createBossBar("", BarColor.RED, BarStyle.SEGMENTED_10);
@@ -181,7 +264,14 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         });
 
         String tekst;
-        if (jod > 0) {
+        if (grzybek > 0) {
+            int min = grzybek / 60;
+            int sek = grzybek % 60;
+            String czasFormat = String.format("%d:%02d", min, sek);
+            bar.setColor(BarColor.YELLOW);
+            tekst = ChatColor.GOLD + "Grzybek (ochrona): " + czasFormat + ChatColor.GRAY + " | " +
+                    ChatColor.GREEN + "Radiacja: 0%";
+        } else if (jod > 0) {
             bar.setColor(BarColor.GREEN);
             tekst = ChatColor.GREEN + "Ochrona Jodu: " + jod + "s " + ChatColor.GRAY + "| " +
                     ChatColor.YELLOW + "Radiacja: " + Math.round(rad) + "%";
@@ -202,6 +292,26 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("grzybek")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może używać tej komendy.");
+                return true;
+            }
+            if (args.length == 0) {
+                sender.sendMessage(ChatColor.YELLOW + "Użycie: /grzybek <nick gracza>");
+                return true;
+            }
+            Player cel = Bukkit.getPlayer(args[0]);
+            if (cel == null) {
+                sender.sendMessage(ChatColor.RED + "Nie znaleziono gracza online o nicku " + args[0] + ".");
+                return true;
+            }
+            cel.getInventory().addItem(stworzGrzybek(1));
+            sender.sendMessage(ChatColor.GREEN + "Nadano Grzybka graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.GOLD + "Otrzymałeś Grzybka! Kliknij prawym przyciskiem, aby zjeść.");
+            return true;
+        }
+
         if (command.getName().equalsIgnoreCase("jod")) {
             Player cel = args.length > 0 ? Bukkit.getPlayer(args[0]) : (sender instanceof Player ? (Player) sender : null);
             if (cel == null) {
@@ -221,7 +331,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
             if (args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
-                sender.sendMessage(ChatColor.GREEN + "Przeładowano konfigurację Strefy Radioaktywnej.");
+                zastosujBorder();
+                sender.sendMessage(ChatColor.GREEN + "Przeładowano konfigurację oraz border strefy.");
                 return true;
             }
 
@@ -233,14 +344,16 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 }
                 saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy!");
+                zastosujBorder();
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek i border strefy!");
                 return true;
             }
 
             if (args[0].equalsIgnoreCase("promien") && args.length > 1) {
                 getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień na " + args[1] + " kratek.");
+                zastosujBorder();
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień i border na " + args[1] + " kratek.");
                 return true;
             }
         }
