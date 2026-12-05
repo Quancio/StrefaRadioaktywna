@@ -52,7 +52,6 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             zarejestrujReceptureJodu();
         }
 
-        zastosujBorder();
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         getLogger().info("StrefaRadioaktywna uruchomiona!");
     }
@@ -63,27 +62,6 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             bar.removeAll();
         }
         paskiGraczy.clear();
-    }
-
-    private void zastosujBorder() {
-        if (!getConfig().getBoolean("strefa.wlacz-border", true)) {
-            return;
-        }
-        String nazwaSwiata = getConfig().getString("strefa.swiat", "world");
-        World swiat = Bukkit.getWorld(nazwaSwiata);
-        if (swiat == null) {
-            getLogger().warning("Nie znaleziono swiata: " + nazwaSwiata);
-            return;
-        }
-        double sx = getConfig().getDouble("strefa.srodek-x", 0.0);
-        double sz = getConfig().getDouble("strefa.srodek-z", 0.0);
-        double promien = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
-
-        WorldBorder border = swiat.getWorldBorder();
-        border.setCenter(sx, sz);
-        border.setSize(promien * 2.0);
-        border.setWarningDistance(15);
-        border.setDamageAmount(0.0);
     }
 
     private void zarejestrujReceptureJodu() {
@@ -331,8 +309,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
             if (args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
-                zastosujBorder();
-                sender.sendMessage(ChatColor.GREEN + "Przeładowano konfigurację oraz border strefy.");
+                sender.sendMessage(ChatColor.GREEN + "Przeładowano konfigurację Strefy Radioaktywnej.");
                 return true;
             }
 
@@ -344,16 +321,14 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 }
                 saveConfig();
-                zastosujBorder();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek i border strefy!");
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy!");
                 return true;
             }
 
             if (args[0].equalsIgnoreCase("promien") && args.length > 1) {
                 getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 saveConfig();
-                zastosujBorder();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień i border na " + args[1] + " kratek.");
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień na " + args[1] + " kratek.");
                 return true;
             }
         }
