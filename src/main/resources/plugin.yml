@@ -9,3 +9,5 @@ commands:
   jod:
     description: Nadaje Plyn Lugola
     permission: radiacja.admin
+  grzybek:
+    description: Nadaje jadalny Grzybek chroniacy przed promieniowaniem
