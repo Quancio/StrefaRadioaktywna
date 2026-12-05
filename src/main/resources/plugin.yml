@@ -11,3 +11,5 @@ commands:
     permission: radiacja.admin
   grzybek:
     description: Nadaje jadalny Grzybek chroniacy przed promieniowaniem
+  usungrzybek:
+    description: Usuwa efekt Grzybka graczowi
