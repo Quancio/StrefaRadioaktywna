@@ -1,18 +1,24 @@
 name: StrefaRadioaktywna
-version: 1.0.0
+version: 1.1.0
 main: pl.serwer.radiacja.RadiacjaPlugin
 api-version: '1.21'
 commands:
   strefa:
-    description: Zarzadzanie strefa radioaktywna
+    description: Zarzadzanie strefa radioaktywna i pomoc (/strefa help)
     permission: radiacja.admin
   strefazchologramem:
-    description: Ustawia strefe radioaktywna z widoczna, przenikalna granica hologramowa
+    description: Tworzy kwadratowa strefe z przenikalnym hologramem
     permission: radiacja.admin
-  jod:
-    description: Nadaje Plyn Lugola
+  usunhologram:
+    description: Usuwa strefe hologramowa
     permission: radiacja.admin
+  PlynLugola:
+    description: Nadaje Plyn Lugola graczowi
+    permission: radiacja.admin
+    aliases: [plynlugola, jod]
   grzybek:
     description: Nadaje jadalny Grzybek chroniacy przed promieniowaniem
+    permission: radiacja.admin
   usungrzybek:
     description: Usuwa efekt Grzybka graczowi
+    permission: radiacja.admin
