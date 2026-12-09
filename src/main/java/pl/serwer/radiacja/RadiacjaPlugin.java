@@ -69,6 +69,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Objects.requireNonNull(getCommand("usunhologram")).setExecutor(this);
         Objects.requireNonNull(getCommand("ustawspawn")).setExecutor(this);
         Objects.requireNonNull(getCommand("PlynLugola")).setExecutor(this);
+        Objects.requireNonNull(getCommand("usunPlynLugola")).setExecutor(this);
         Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
         Objects.requireNonNull(getCommand("usungrzybek")).setExecutor(this);
 
@@ -79,7 +80,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna v1.2.1 uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.2.2 uruchomiona!");
     }
 
     @Override
@@ -403,6 +404,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         sender.sendMessage(ChatColor.YELLOW + "/usunhologram " + ChatColor.GRAY + "- usuwa strefę hologramową");
         sender.sendMessage(ChatColor.YELLOW + "/ustawspawn " + ChatColor.GRAY + "- ustawia spawn po śmierci dla każdego gracza");
         sender.sendMessage(ChatColor.YELLOW + "/PlynLugola [nick] " + ChatColor.GRAY + "- daje Płyn Lugola (10 min ochrony jak Grzybek)");
+        sender.sendMessage(ChatColor.YELLOW + "/usunPlynLugola <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Płynu Lugola");
         sender.sendMessage(ChatColor.YELLOW + "/grzybek <nick> " + ChatColor.GRAY + "- daje jadalny Grzybek");
         sender.sendMessage(ChatColor.YELLOW + "/usungrzybek <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Grzybka");
     }
@@ -450,6 +452,26 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             czasGrzybkaGracza.remove(cel.getUniqueId());
             sender.sendMessage(ChatColor.GREEN + "Usunięto efekt Grzybka graczowi " + cel.getName() + ".");
             cel.sendMessage(ChatColor.YELLOW + "Efekt Grzybka został usunięty.");
+            return true;
+        }
+
+        if (command.getName().equalsIgnoreCase("usunPlynLugola")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
+            if (args.length < 1) {
+                sender.sendMessage(ChatColor.RED + "Podaj poprawnego gracza online.");
+                return true;
+            }
+            Player cel = Bukkit.getPlayer(args[0]);
+            if (cel == null) {
+                sender.sendMessage(ChatColor.RED + "Podaj poprawnego gracza online.");
+                return true;
+            }
+            czasJoduGracza.remove(cel.getUniqueId());
+            sender.sendMessage(ChatColor.GREEN + "Usunięto efekt Płynu Lugola graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.YELLOW + "Efekt Płynu Lugola został usunięty.");
             return true;
         }
 
