@@ -4,8 +4,9 @@ strefa:
   srodek-z: 0.0
   promien-bezpieczny: 2500.0
   przyrost-na-sekunde: 30.0
-  spadek-na-sekunde: 3.0
+  spadek-na-sekunde: 4.0
   hologram-aktywny: false
+  czasteczki-w-strefie: true
 
 jod:
   czas-ochrony-sekundy: 60
