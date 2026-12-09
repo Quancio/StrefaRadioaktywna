@@ -3,8 +3,9 @@ strefa:
   srodek-x: 0.0
   srodek-z: 0.0
   promien-bezpieczny: 2500.0
-  przyrost-na-sekunde: 6.0
+  przyrost-na-sekunde: 30.0
   spadek-na-sekunde: 3.0
+  hologram-aktywny: false
 
 jod:
   czas-ochrony-sekundy: 60
