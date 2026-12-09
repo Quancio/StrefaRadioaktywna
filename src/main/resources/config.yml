@@ -8,7 +8,16 @@ strefa:
   hologram-aktywny: false
   czasteczki-w-strefie: true
 
+spawn:
+  wlaczony: false
+  swiat: world
+  x: 0.0
+  y: 64.0
+  z: 0.0
+  yaw: 0.0
+  pitch: 0.0
+
 jod:
-  czas-ochrony-sekundy: 60
+  czas-ochrony-sekundy: 600
   obnizenie-radiacji: 25.0
   crafting-wlaczony: true
