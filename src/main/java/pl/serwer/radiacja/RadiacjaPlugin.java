@@ -1,5 +1,7 @@
 package pl.serwer.radiacja;
 
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
@@ -43,6 +45,8 @@ import java.util.UUID;
 
 public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecutor {
 
+    private static final String[] PULSE_FRAMES = {"☢", "✦", "☣", "✦"};
+
     private final Map<UUID, Double> radiacjaGracza = new HashMap<>();
     private final Map<UUID, Integer> czasJoduGracza = new HashMap<>();
     private final Map<UUID, Integer> czasGrzybkaGracza = new HashMap<>();
@@ -50,6 +54,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
     private NamespacedKey kluczJodu;
     private NamespacedKey kluczGrzybka;
+    private int animTick = 0;
 
     @Override
     public void onEnable() {
@@ -62,7 +67,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
         Objects.requireNonNull(getCommand("strefa")).setExecutor(this);
         Objects.requireNonNull(getCommand("strefazchologramem")).setExecutor(this);
-        Objects.requireNonNull(getCommand("jod")).setExecutor(this);
+        Objects.requireNonNull(getCommand("usunhologram")).setExecutor(this);
+        Objects.requireNonNull(getCommand("PlynLugola")).setExecutor(this);
         Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
         Objects.requireNonNull(getCommand("usungrzybek")).setExecutor(this);
 
@@ -70,13 +76,13 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             zarejestrujReceptureJodu();
         }
 
-        // Co 1 sekundę (20 ticków): aktualizacja radiacji i BossBara
+        // Co 1 sekundę: aktualizacja radiacji, efektów i BossBara
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
 
-        // Co 0.25 sekundy (5 ticków): wyświetlanie przenikalnego hologramu granicy, jeśli aktywny
-        Bukkit.getScheduler().runTaskTimer(this, this::renderujHologramGranicy, 10L, 5L);
+        // Co 5 ticków (0.25s): animowany hologram granicy oraz cząsteczki w strefie
+        Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.1.0 uruchomiona!");
     }
 
     @Override
@@ -105,7 +111,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             int czas = getConfig().getInt("jod.czas-ochrony-sekundy", 60);
             meta.setLore(Arrays.asList(
                     ChatColor.GRAY + "Chroni przed promieniowaniem",
-                    ChatColor.GRAY + "przez " + czas + " sekund."
+                    ChatColor.GRAY + "przez " + ChatColor.WHITE + czas + "s" + ChatColor.GRAY + ".",
+                    ChatColor.DARK_GREEN + "Wypij, aby obniżyć skażenie."
             ));
             meta.setColor(Color.fromRGB(160, 82, 45));
             meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
@@ -146,6 +153,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         double nowaRad = Math.max(0.0, radiacjaGracza.getOrDefault(uuid, 0.0) - spadek);
         radiacjaGracza.put(uuid, nowaRad);
 
+        player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1.0f, 1.1f);
         player.sendMessage(ChatColor.DARK_GREEN + "Wypiłeś Płyn Lugola! Ochrona aktywna przez " + czas + "s.");
     }
 
@@ -179,12 +187,14 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
     }
 
     private void aktualizujRadiacje() {
+        animTick++;
+
         String nazwaSwiata = getConfig().getString("strefa.swiat", "world");
         double srodekX = getConfig().getDouble("strefa.srodek-x", 0.0);
         double srodekZ = getConfig().getDouble("strefa.srodek-z", 0.0);
         double promienBezpieczny = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
         double przyrost = getConfig().getDouble("strefa.przyrost-na-sekunde", 30.0);
-        double spadek = getConfig().getDouble("strefa.spadek-na-sekunde", 3.0);
+        double spadek = getConfig().getDouble("strefa.spadek-na-sekunde", 4.0);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID uuid = player.getUniqueId();
@@ -211,7 +221,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             double dx = Math.abs(loc.getX() - srodekX);
             double dz = Math.abs(loc.getZ() - srodekZ);
 
-            // Strefa kwadratowa wokół środka (srodekX, srodekZ)
+            // Strefa kwadratowa od środka (srodekX, srodekZ)
             double dystansKwadrat = Math.max(dx, dz);
             boolean wStrefie = dystansKwadrat > promienBezpieczny;
 
@@ -228,8 +238,9 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
                 radiacjaGracza.put(uuid, rad);
 
-                // BossBar widoczny TYLKO wewnątrz strefy, niezależnie od trybu gry
+                // BossBar + ActionBar widoczne TYLKO wewnątrz strefy, dla każdego trybu gry
                 aktualizujPasek(player, rad, Math.round(dystansKwadrat), czasJodu, czasGrzybka);
+                wyslijActionBar(player, rad, czasGrzybka, czasJodu);
 
                 if (czasGrzybka <= 0) {
                     if (rad >= 40.0) {
@@ -243,7 +254,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     }
                 }
             } else {
-                // Poza strefą: radiacja spada w tle, a BossBar jest ukryty
+                // Poza strefą: radiacja spada w tle, a BossBar znika
                 rad = Math.max(0.0, rad - spadek);
                 radiacjaGracza.put(uuid, rad);
                 usunPasek(uuid);
@@ -251,9 +262,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         }
     }
 
-    private void renderujHologramGranicy() {
-        if (!getConfig().getBoolean("strefa.hologram-aktywny", false)) return;
-
+    private void animujSwiat() {
         String nazwaSwiata = getConfig().getString("strefa.swiat", "world");
         World world = Bukkit.getWorld(nazwaSwiata);
         if (world == null) return;
@@ -262,12 +271,17 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         double srodekZ = getConfig().getDouble("strefa.srodek-z", 0.0);
         double r = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
 
+        boolean hologram = getConfig().getBoolean("strefa.hologram-aktywny", false);
+        boolean czasteczkiStrefy = getConfig().getBoolean("strefa.czasteczki-w-strefie", true);
+
         double minX = srodekX - r;
         double maxX = srodekX + r;
         double minZ = srodekZ - r;
         double maxZ = srodekZ + r;
 
-        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(120, 255, 40), 1.6f);
+        double waveOffset = Math.sin(animTick * 0.4) * 0.5;
+        Particle.DustOptions hologramDust = new Particle.DustOptions(Color.fromRGB(110, 255, 50), 1.8f);
+        Particle.DustOptions radDust = new Particle.DustOptions(Color.fromRGB(220, 60, 30), 1.2f);
         double zasiegWidzenia = 48.0;
 
         for (Player player : world.getPlayers()) {
@@ -276,33 +290,61 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             double py = pLoc.getY();
             double pz = pLoc.getZ();
 
-            // Renderuj krawędzie kwadratu znajdujące się w zasięgu gracza (w pełni przenikalne cząsteczki)
-            // Ściany Z = minZ oraz Z = maxZ (wzdłuż osi X)
-            for (double wallZ : new double[]{minZ, maxZ}) {
-                if (Math.abs(pz - wallZ) <= zasiegWidzenia) {
-                    double startX = Math.max(minX, Math.floor(px - zasiegWidzenia));
-                    double endX = Math.min(maxX, Math.ceil(px + zasiegWidzenia));
-                    for (double x = startX; x <= endX; x += 1.5) {
-                        for (double dy = 0.2; dy <= 3.8; dy += 1.2) {
-                            player.spawnParticle(Particle.DUST, x, py + dy, wallZ, 1, 0, 0, 0, 0, dust);
+            // Przenikalna granica hologramowa na krawędziach kwadratu
+            if (hologram) {
+                for (double wallZ : new double[]{minZ, maxZ}) {
+                    if (Math.abs(pz - wallZ) <= zasiegWidzenia) {
+                        double startX = Math.max(minX, Math.floor(px - zasiegWidzenia));
+                        double endX = Math.min(maxX, Math.ceil(px + zasiegWidzenia));
+                        for (double x = startX; x <= endX; x += 1.5) {
+                            player.spawnParticle(Particle.DUST, x, py + 0.4 + waveOffset, wallZ, 1, 0, 0, 0, 0, hologramDust);
+                            player.spawnParticle(Particle.DUST, x, py + 2.4 - waveOffset, wallZ, 1, 0, 0, 0, 0, hologramDust);
+                            player.spawnParticle(Particle.END_ROD, x, py + 1.4, wallZ, 1, 0, 0.1, 0, 0.01);
+                        }
+                    }
+                }
+
+                for (double wallX : new double[]{minX, maxX}) {
+                    if (Math.abs(px - wallX) <= zasiegWidzenia) {
+                        double startZ = Math.max(minZ, Math.floor(pz - zasiegWidzenia));
+                        double endZ = Math.min(maxZ, Math.ceil(pz + zasiegWidzenia));
+                        for (double z = startZ; z <= endZ; z += 1.5) {
+                            player.spawnParticle(Particle.DUST, wallX, py + 0.4 + waveOffset, z, 1, 0, 0, 0, 0, hologramDust);
+                            player.spawnParticle(Particle.DUST, wallX, py + 2.4 - waveOffset, z, 1, 0, 0, 0, 0, hologramDust);
+                            player.spawnParticle(Particle.END_ROD, wallX, py + 1.4, z, 1, 0, 0.1, 0, 0.01);
                         }
                     }
                 }
             }
 
-            // Ściany X = minX oraz X = maxX (wzdłuż osi Z)
-            for (double wallX : new double[]{minX, maxX}) {
-                if (Math.abs(px - wallX) <= zasiegWidzenia) {
-                    double startZ = Math.max(minZ, Math.floor(pz - zasiegWidzenia));
-                    double endZ = Math.min(maxZ, Math.ceil(pz + zasiegWidzenia));
-                    for (double z = startZ; z <= endZ; z += 1.5) {
-                        for (double dy = 0.2; dy <= 3.8; dy += 1.2) {
-                            player.spawnParticle(Particle.DUST, wallX, py + dy, z, 1, 0, 0, 0, 0, dust);
-                        }
-                    }
-                }
+            // Delikatne cząsteczki skażenia wokół gracza wewnątrz strefy (bez blokowania ruchu)
+            if (czasteczkiStrefy && Math.max(Math.abs(px - srodekX), Math.abs(pz - srodekZ)) > r) {
+                player.spawnParticle(Particle.DUST, px, py + 1.0, pz, 4, 1.8, 0.9, 1.8, 0.01, radDust);
             }
         }
+    }
+
+    private void wyslijActionBar(Player player, double rad, int czasGrzybka, int czasJodu) {
+        int filled = (int) Math.round(Math.max(0.0, Math.min(10.0, rad / 10.0)));
+        StringBuilder bar = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            bar.append(i < filled ? ChatColor.RED + "▮" : ChatColor.DARK_GRAY + "▯");
+        }
+
+        String status;
+        if (czasGrzybka > 0) {
+            status = ChatColor.GOLD + "OCHRONA GRZYBKA";
+        } else if (czasJodu > 0) {
+            status = ChatColor.GREEN + "JOD AKTYWNY (" + czasJodu + "s)";
+        } else if (rad >= 70.0) {
+            status = ChatColor.DARK_PURPLE + "KRYTYCZNE SKAŻENIE!";
+        } else {
+            status = ChatColor.RED + "SKAŻENIE";
+        }
+
+        String msg = status + ChatColor.GRAY + " [" + bar + ChatColor.GRAY + "] "
+                + ChatColor.WHITE + Math.round(rad) + "%";
+        player.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(msg));
     }
 
     private void aktualizujPasek(Player player, double rad, long dystans, int czasJodu, int czasGrzybka) {
@@ -313,22 +355,29 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return nowy;
         });
 
+        String ikona = PULSE_FRAMES[Math.floorMod(animTick, PULSE_FRAMES.length)];
         String tytul;
+
         if (czasGrzybka > 0) {
             bar.setColor(BarColor.YELLOW);
+            bar.setStyle(BarStyle.SEGMENTED_10);
             String czasStr = String.format("%d:%02d", czasGrzybka / 60, czasGrzybka % 60);
-            tytul = ChatColor.RED + "STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| "
-                    + ChatColor.GOLD + "Grzybek: " + czasStr + ChatColor.GRAY + " | "
-                    + ChatColor.GREEN + "Radiacja: 0%" + ChatColor.GRAY + " | Dystans: " + dystans + "m";
+            tytul = ChatColor.GOLD + ikona + " STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| "
+                    + ChatColor.YELLOW + "Grzybek: " + czasStr + ChatColor.GRAY + " | "
+                    + ChatColor.GREEN + "Radiacja: 0%" + ChatColor.GRAY + " | " + dystans + "m";
         } else if (czasJodu > 0) {
             bar.setColor(BarColor.GREEN);
-            tytul = ChatColor.RED + "STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| "
+            bar.setStyle(BarStyle.SEGMENTED_10);
+            tytul = ChatColor.GREEN + ikona + " STREFA RADIOAKTYWNA " + ChatColor.GRAY + "| "
                     + ChatColor.GREEN + "Jod: " + czasJodu + "s" + ChatColor.GRAY + " | "
                     + ChatColor.YELLOW + "Radiacja: " + Math.round(rad) + "%";
         } else {
-            bar.setColor(rad >= 70.0 ? BarColor.PURPLE : BarColor.RED);
-            tytul = ChatColor.RED + "" + ChatColor.BOLD + "STREFA RADIOAKTYWNA: "
-                    + Math.round(rad) + "%" + ChatColor.GRAY + " | Dystans: " + dystans + "m";
+            boolean krytycznie = rad >= 70.0;
+            bar.setColor(krytycznie ? BarColor.PURPLE : BarColor.RED);
+            bar.setStyle(krytycznie ? BarStyle.SEGMENTED_20 : BarStyle.SEGMENTED_10);
+            tytul = (krytycznie ? ChatColor.DARK_PURPLE : ChatColor.RED) + "" + ChatColor.BOLD
+                    + ikona + " STREFA RADIOAKTYWNA: " + Math.round(rad) + "%"
+                    + ChatColor.GRAY + " | Dystans: " + dystans + "m";
         }
 
         bar.setTitle(tytul);
@@ -342,8 +391,33 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         }
     }
 
+    private void wyslijPomoc(CommandSender sender) {
+        sender.sendMessage(ChatColor.DARK_GREEN + "=== " + ChatColor.GREEN + "" + ChatColor.BOLD
+                + "StrefaRadioaktywna — Pomoc" + ChatColor.DARK_GREEN + " ===");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa help " + ChatColor.GRAY + "- wyświetla listę wszystkich komend");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa ustaw [promien] " + ChatColor.GRAY + "- ustawia środek kwadratowej strefy w Twoim miejscu");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa promien <liczba> " + ChatColor.GRAY + "- ustawia bezpieczny promień kwadratu");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa reload " + ChatColor.GRAY + "- przeładowuje config.yml");
+        sender.sendMessage(ChatColor.YELLOW + "/strefazchologramem [promien] " + ChatColor.GRAY + "- tworzy strefę z przenikalnym hologramem");
+        sender.sendMessage(ChatColor.YELLOW + "/usunhologram " + ChatColor.GRAY + "- usuwa strefę hologramową");
+        sender.sendMessage(ChatColor.YELLOW + "/PlynLugola [nick] " + ChatColor.GRAY + "- daje Płyn Lugola (lub /jod)");
+        sender.sendMessage(ChatColor.YELLOW + "/grzybek <nick> " + ChatColor.GRAY + "- daje jadalny Grzybek");
+        sender.sendMessage(ChatColor.YELLOW + "/usungrzybek <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Grzybka");
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("usunhologram")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
+            getConfig().set("strefa.hologram-aktywny", false);
+            saveConfig();
+            sender.sendMessage(ChatColor.GREEN + "Usunięto strefę hologramową! Zwykła strefa radioaktywna działa dalej.");
+            return true;
+        }
+
         if (command.getName().equalsIgnoreCase("usungrzybek")) {
             if (!sender.isOp()) {
                 sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
@@ -384,26 +458,39 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return true;
         }
 
-        if (command.getName().equalsIgnoreCase("jod")) {
-            if (args.length < 1) {
-                sender.sendMessage(ChatColor.RED + "Podaj poprawnego gracza online.");
+        if (command.getName().equalsIgnoreCase("PlynLugola") || command.getName().equalsIgnoreCase("jod")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
                 return true;
             }
-            Player cel = Bukkit.getPlayer(args[0]);
-            if (cel == null) {
-                sender.sendMessage(ChatColor.RED + "Podaj poprawnego gracza online.");
+            Player cel;
+            if (args.length >= 1) {
+                cel = Bukkit.getPlayer(args[0]);
+                if (cel == null) {
+                    sender.sendMessage(ChatColor.RED + "Nie znaleziono gracza online o nicku " + args[0]);
+                    return true;
+                }
+            } else if (sender instanceof Player p) {
+                cel = p;
+            } else {
+                sender.sendMessage(ChatColor.YELLOW + "Użycie: /PlynLugola <nick gracza>");
                 return true;
             }
             cel.getInventory().addItem(stworzPlynLugola(1));
             sender.sendMessage(ChatColor.GREEN + "Nadano Płyn Lugola graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.DARK_GREEN + "Otrzymałeś Płyn Lugola!");
             return true;
         }
 
         if (command.getName().equalsIgnoreCase("strefazchologramem")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
             if (args.length >= 1 && args[0].equalsIgnoreCase("usun")) {
                 getConfig().set("strefa.hologram-aktywny", false);
                 saveConfig();
-                sender.sendMessage(ChatColor.YELLOW + "Wyłączono hologram granicy strefy (sama strefa nadal działa).");
+                sender.sendMessage(ChatColor.GREEN + "Usunięto strefę hologramową!");
                 return true;
             }
             if (!(sender instanceof Player player)) {
@@ -423,13 +510,13 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             }
             getConfig().set("strefa.hologram-aktywny", true);
             saveConfig();
-            sender.sendMessage(ChatColor.GREEN + "Ustawiono strefę radioaktywną z widoczną, przenikalną granicą hologramową!");
+            sender.sendMessage(ChatColor.GREEN + "Utworzono kwadratową strefę z przenikalnym hologramem! Aby ją usunąć, wpisz /usunhologram.");
             return true;
         }
 
         if (command.getName().equalsIgnoreCase("strefa")) {
-            if (args.length == 0) {
-                sender.sendMessage(ChatColor.YELLOW + "Użycie: /strefa ustaw [promien] | /strefa promien <liczba> | /strefa reload");
+            if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
+                wyslijPomoc(sender);
                 return true;
             }
             if (args[0].equalsIgnoreCase("reload")) {
@@ -444,19 +531,18 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 if (args.length >= 2) {
                     getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 }
-                getConfig().set("strefa.hologram-aktywny", false);
                 saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy!");
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy kwadratowej!");
                 return true;
             }
             if (args[0].equalsIgnoreCase("promien") && args.length >= 2) {
                 double nowyPromien = Double.parseDouble(args[1]);
                 getConfig().set("strefa.promien-bezpieczny", nowyPromien);
                 saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień na " + nowyPromien + " kratek.");
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień kwadratu na " + nowyPromien + " kratek.");
                 return true;
             }
-            sender.sendMessage(ChatColor.YELLOW + "Użycie: /strefa ustaw [promien] | /strefa promien <liczba> | /strefa reload");
+            wyslijPomoc(sender);
             return true;
         }
 
