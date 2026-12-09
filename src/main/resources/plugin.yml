@@ -1,17 +1,19 @@
 name: StrefaRadioaktywna
-version: 1.3.6
+version: 1.3.7
 main: pl.serwer.radiacja.RadiacjaPlugin
 api-version: '1.21'
 commands:
   strefa:
     description: Zarzadzanie strefa radioaktywna i pomoc (/strefa help)
     permission: radiacja.admin
-  strefazchologramem:
-    description: Tworzy kwadratowa strefe z przenikalnym hologramem
+  wlaczchologram:
+    description: Wlacza hologram dla aktualnej strefy
     permission: radiacja.admin
-  usunhologram:
-    description: Usuwa strefe hologramowa
+    aliases: [wlaczcholgrma, dodajchologram, wlaczcholograma, wlaczchologramy]
+  wylaczchologram:
+    description: Wylacza hologram dla aktualnej strefy
     permission: radiacja.admin
+    aliases: [wylaczcholgrma, usunchologram, wylaczcholograma, wylaczchologramy]
   ustawspawn:
     description: Ustawia spawn dla wszystkich graczy po smierci
     permission: radiacja.admin
