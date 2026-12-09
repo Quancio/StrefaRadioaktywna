@@ -1,5 +1,5 @@
 name: StrefaRadioaktywna
-version: 1.2.1
+version: 1.2.2
 main: pl.serwer.radiacja.RadiacjaPlugin
 api-version: '1.21'
 commands:
@@ -20,6 +20,10 @@ commands:
     description: Nadaje Plyn Lugola graczowi
     permission: radiacja.admin
     aliases: [plynlugola, jod]
+  usunPlynLugola:
+    description: Usuwa efekt Plynu Lugola graczowi
+    permission: radiacja.admin
+    aliases: [usunplynlugola]
   grzybek:
     description: Nadaje jadalny Grzybek chroniacy przed promieniowaniem
     permission: radiacja.admin
