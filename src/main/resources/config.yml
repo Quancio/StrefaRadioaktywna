@@ -17,6 +17,11 @@ spawn:
   yaw: 0.0
   pitch: 0.0
 
+wyposazenie:
+  redukcja-maska: 0.50
+  redukcja-kombinezon: 0.70
+  redukcja-zestaw: 0.90
+
 jod:
   czas-ochrony-sekundy: 600
   obnizenie-radiacji: 25.0
