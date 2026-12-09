@@ -53,6 +53,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
     private NamespacedKey kluczJodu;
     private NamespacedKey kluczGrzybka;
+    private NamespacedKey kluczMaski;
+    private NamespacedKey kluczKombinezonu;
     private int animTick = 0;
 
     @Override
@@ -61,6 +63,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
         kluczJodu = new NamespacedKey(this, "plyn_lugola");
         kluczGrzybka = new NamespacedKey(this, "grzybek_ochrona");
+        kluczMaski = new NamespacedKey(this, "maska_przeciwgazowa");
+        kluczKombinezonu = new NamespacedKey(this, "kombinezon_ochronny");
 
         Bukkit.getPluginManager().registerEvents(this, this);
 
@@ -72,6 +76,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Objects.requireNonNull(getCommand("usunPlynLugola")).setExecutor(this);
         Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
         Objects.requireNonNull(getCommand("usungrzybek")).setExecutor(this);
+        Objects.requireNonNull(getCommand("maska")).setExecutor(this);
+        Objects.requireNonNull(getCommand("kombinezon")).setExecutor(this);
 
         if (getConfig().getBoolean("jod.crafting-wlaczony", true)) {
             zarejestrujReceptureJodu();
@@ -80,7 +86,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna v1.2.2 uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.3.0 uruchomiona!");
     }
 
     @Override
@@ -132,6 +138,61 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             item.setItemMeta(meta);
         }
         return item;
+    }
+
+    public ItemStack stworzMaske(int ilosc) {
+        ItemStack item = new ItemStack(Material.CARVED_PUMPKIN, ilosc);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(ChatColor.DARK_GREEN + "" + ChatColor.BOLD + "Maska Przeciwgazowa");
+            int red = (int) Math.round(getConfig().getDouble("wyposazenie.redukcja-maska", 0.50) * 100);
+            meta.setLore(Arrays.asList(
+                    ChatColor.GRAY + "Załóż na głowę, aby chronić drogi oddechowe.",
+                    ChatColor.GREEN + "Zmniejsza przyrost radiacji o " + red + "%."
+            ));
+            meta.getPersistentDataContainer().set(kluczMaski, PersistentDataType.BYTE, (byte) 1);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    public ItemStack stworzKombinezon(int ilosc) {
+        ItemStack item = new ItemStack(Material.LEATHER_CHESTPLATE, ilosc);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(ChatColor.YELLOW + "" + ChatColor.BOLD + "Kombinezon Ochronny");
+            int red = (int) Math.round(getConfig().getDouble("wyposazenie.redukcja-kombinezon", 0.70) * 100);
+            meta.setLore(Arrays.asList(
+                    ChatColor.GRAY + "Załóż na tułów, aby osłonić ciało przed skażeniem.",
+                    ChatColor.GREEN + "Zmniejsza przyrost radiacji o " + red + "%."
+            ));
+            meta.addItemFlags(ItemFlag.HIDE_DYE);
+            meta.getPersistentDataContainer().set(kluczKombinezonu, PersistentDataType.BYTE, (byte) 1);
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    private double obliczMnoznikWyposazenia(Player player) {
+        ItemStack helmet = player.getInventory().getHelmet();
+        ItemStack chest = player.getInventory().getChestplate();
+
+        boolean maMaske = helmet != null && helmet.hasItemMeta()
+                && helmet.getItemMeta().getPersistentDataContainer().has(kluczMaski, PersistentDataType.BYTE);
+        boolean maKombinezon = chest != null && chest.hasItemMeta()
+                && chest.getItemMeta().getPersistentDataContainer().has(kluczKombinezonu, PersistentDataType.BYTE);
+
+        double redukcja = 0.0;
+        if (maMaske && maKombinezon) {
+            redukcja = getConfig().getDouble("wyposazenie.redukcja-zestaw", 0.90);
+        } else if (maKombinezon) {
+            redukcja = getConfig().getDouble("wyposazenie.redukcja-kombinezon", 0.70);
+        } else if (maMaske) {
+            redukcja = getConfig().getDouble("wyposazenie.redukcja-maska", 0.50);
+        }
+
+        redukcja = Math.max(0.0, Math.min(0.99, redukcja));
+        return 1.0 - redukcja;
     }
 
     @EventHandler
@@ -250,7 +311,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 if (maAnulowanie) {
                     rad = 0.0;
                 } else {
-                    rad = Math.min(100.0, rad + przyrost);
+                    double mnoznik = obliczMnoznikWyposazenia(player);
+                    rad = Math.min(100.0, rad + (przyrost * mnoznik));
                 }
 
                 radiacjaGracza.put(uuid, rad);
@@ -407,10 +469,53 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         sender.sendMessage(ChatColor.YELLOW + "/usunPlynLugola <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Płynu Lugola");
         sender.sendMessage(ChatColor.YELLOW + "/grzybek <nick> " + ChatColor.GRAY + "- daje jadalny Grzybek");
         sender.sendMessage(ChatColor.YELLOW + "/usungrzybek <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Grzybka");
+        sender.sendMessage(ChatColor.YELLOW + "/maska [nick] " + ChatColor.GRAY + "- daje Maskę Przeciwgazową");
+        sender.sendMessage(ChatColor.YELLOW + "/kombinezon [nick] " + ChatColor.GRAY + "- daje Kombinezon Ochronny");
+    }
+
+    private Player pobierzCelLubNadawce(CommandSender sender, String[] args, String komenda) {
+        if (args.length >= 1) {
+            Player cel = Bukkit.getPlayer(args[0]);
+            if (cel == null) {
+                sender.sendMessage(ChatColor.RED + "Nie znaleziono gracza online o nicku " + args[0]);
+            }
+            return cel;
+        }
+        if (sender instanceof Player p) {
+            return p;
+        }
+        sender.sendMessage(ChatColor.YELLOW + "Użycie: " + komenda + " <nick gracza>");
+        return null;
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("maska")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
+            Player cel = pobierzCelLubNadawce(sender, args, "/maska");
+            if (cel == null) return true;
+            cel.getInventory().addItem(stworzMaske(1));
+            sender.sendMessage(ChatColor.GREEN + "Nadano Maskę Przeciwgazową graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.DARK_GREEN + "Otrzymałeś Maskę Przeciwgazową!");
+            return true;
+        }
+
+        if (command.getName().equalsIgnoreCase("kombinezon")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
+            Player cel = pobierzCelLubNadawce(sender, args, "/kombinezon");
+            if (cel == null) return true;
+            cel.getInventory().addItem(stworzKombinezon(1));
+            sender.sendMessage(ChatColor.GREEN + "Nadano Kombinezon Ochronny graczowi " + cel.getName() + ".");
+            cel.sendMessage(ChatColor.YELLOW + "Otrzymałeś Kombinezon Ochronny!");
+            return true;
+        }
+
         if (command.getName().equalsIgnoreCase("ustawspawn")) {
             if (!sender.isOp()) {
                 sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
@@ -500,19 +605,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
                 return true;
             }
-            Player cel;
-            if (args.length >= 1) {
-                cel = Bukkit.getPlayer(args[0]);
-                if (cel == null) {
-                    sender.sendMessage(ChatColor.RED + "Nie znaleziono gracza online o nicku " + args[0]);
-                    return true;
-                }
-            } else if (sender instanceof Player p) {
-                cel = p;
-            } else {
-                sender.sendMessage(ChatColor.YELLOW + "Użycie: /PlynLugola <nick gracza>");
-                return true;
-            }
+            Player cel = pobierzCelLubNadawce(sender, args, "/PlynLugola");
+            if (cel == null) return true;
             cel.getInventory().addItem(stworzPlynLugola(1));
             sender.sendMessage(ChatColor.GREEN + "Nadano Płyn Lugola graczowi " + cel.getName() + ".");
             cel.sendMessage(ChatColor.DARK_GREEN + "Otrzymałeś Płyn Lugola!");
