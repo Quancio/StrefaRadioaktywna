@@ -70,8 +70,8 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getPluginManager().registerEvents(this, this);
 
         Objects.requireNonNull(getCommand("strefa")).setExecutor(this);
-        Objects.requireNonNull(getCommand("strefazchologramem")).setExecutor(this);
-        Objects.requireNonNull(getCommand("usunhologram")).setExecutor(this);
+        Objects.requireNonNull(getCommand("wlaczchologram")).setExecutor(this);
+        Objects.requireNonNull(getCommand("wylaczchologram")).setExecutor(this);
         Objects.requireNonNull(getCommand("ustawspawn")).setExecutor(this);
         Objects.requireNonNull(getCommand("PlynLugola")).setExecutor(this);
         Objects.requireNonNull(getCommand("usunPlynLugola")).setExecutor(this);
@@ -87,7 +87,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna v1.3.6 uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.3.7 uruchomiona!");
     }
 
     @Override
@@ -534,11 +534,11 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         sender.sendMessage(ChatColor.DARK_GREEN + "=== " + ChatColor.GREEN + "" + ChatColor.BOLD
                 + "StrefaRadioaktywna — Pomoc" + ChatColor.DARK_GREEN + " ===");
         sender.sendMessage(ChatColor.YELLOW + "/strefa help " + ChatColor.GRAY + "- lista wszystkich komend");
-        sender.sendMessage(ChatColor.YELLOW + "/strefa ustaw [promien] " + ChatColor.GRAY + "- ustawia środek kwadratowej strefy");
-        sender.sendMessage(ChatColor.YELLOW + "/strefa promien <liczba> " + ChatColor.GRAY + "- ustawia bezpieczny promień kwadratu");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa ustaw [promien] " + ChatColor.GRAY + "- ustawia środek jednej strefy (opcjonalnie od razu promień)");
+        sender.sendMessage(ChatColor.YELLOW + "/strefa promien <liczba> " + ChatColor.GRAY + "- ustawia bezpieczny promień strefy");
         sender.sendMessage(ChatColor.YELLOW + "/strefa reload " + ChatColor.GRAY + "- przeładowuje config.yml");
-        sender.sendMessage(ChatColor.YELLOW + "/strefazchologramem [promien] " + ChatColor.GRAY + "- tworzy strefę z przenikalnym hologramem");
-        sender.sendMessage(ChatColor.YELLOW + "/usunhologram " + ChatColor.GRAY + "- usuwa strefę hologramową");
+        sender.sendMessage(ChatColor.YELLOW + "/wlaczchologram " + ChatColor.GRAY + "- włącza hologram dla aktualnej strefy");
+        sender.sendMessage(ChatColor.YELLOW + "/wylaczchologram " + ChatColor.GRAY + "- wyłącza hologram dla aktualnej strefy");
         sender.sendMessage(ChatColor.YELLOW + "/ustawspawn " + ChatColor.GRAY + "- ustawia spawn po śmierci dla każdego gracza");
         sender.sendMessage(ChatColor.YELLOW + "/PlynLugola [nick] " + ChatColor.GRAY + "- daje Płyn Lugola (10 min ochrony jak Grzybek)");
         sender.sendMessage(ChatColor.YELLOW + "/usunPlynLugola <nick> " + ChatColor.GRAY + "- usuwa aktywny efekt Płynu Lugola");
@@ -604,14 +604,25 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return true;
         }
 
-        if (command.getName().equalsIgnoreCase("usunhologram")) {
+        if (command.getName().equalsIgnoreCase("wlaczchologram")) {
+            if (!sender.isOp()) {
+                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
+                return true;
+            }
+            getConfig().set("strefa.hologram-aktywny", true);
+            saveConfig();
+            sender.sendMessage(ChatColor.GREEN + "Włączono hologram dla aktualnej strefy!");
+            return true;
+        }
+
+        if (command.getName().equalsIgnoreCase("wylaczchologram")) {
             if (!sender.isOp()) {
                 sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
                 return true;
             }
             getConfig().set("strefa.hologram-aktywny", false);
             saveConfig();
-            sender.sendMessage(ChatColor.GREEN + "Usunięto strefę hologramową! Zwykła strefa radioaktywna działa dalej.");
+            sender.sendMessage(ChatColor.GREEN + "Wyłączono hologram dla aktualnej strefy! Strefa działa dalej.");
             return true;
         }
 
@@ -688,38 +699,6 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return true;
         }
 
-        if (command.getName().equalsIgnoreCase("strefazchologramem")) {
-            if (!sender.isOp()) {
-                sender.sendMessage(ChatColor.RED + "Tylko gracz z OP może użyć tej komendy.");
-                return true;
-            }
-            if (args.length >= 1 && args[0].equalsIgnoreCase("usun")) {
-                getConfig().set("strefa.hologram-aktywny", false);
-                saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Usunięto strefę hologramową!");
-                return true;
-            }
-            if (!(sender instanceof Player player)) {
-                sender.sendMessage(ChatColor.RED + "Tej komendy może użyć tylko gracz w grze.");
-                return true;
-            }
-            getConfig().set("strefa.swiat", player.getWorld().getName());
-            getConfig().set("strefa.srodek-x", player.getLocation().getX());
-            getConfig().set("strefa.srodek-z", player.getLocation().getZ());
-            if (args.length >= 1) {
-                try {
-                    getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[0]));
-                } catch (NumberFormatException e) {
-                    sender.sendMessage(ChatColor.RED + "Podaj poprawną liczbę jako promień, np. /strefazchologramem 100");
-                    return true;
-                }
-            }
-            getConfig().set("strefa.hologram-aktywny", true);
-            saveConfig();
-            sender.sendMessage(ChatColor.GREEN + "Utworzono kwadratową strefę z przenikalnym hologramem! Aby ją usunąć, wpisz /usunhologram.");
-            return true;
-        }
-
         if (command.getName().equalsIgnoreCase("strefa")) {
             if (args.length == 0 || args[0].equalsIgnoreCase("help")) {
                 wyslijPomoc(sender);
@@ -739,17 +718,26 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 getConfig().set("strefa.srodek-x", player.getLocation().getX());
                 getConfig().set("strefa.srodek-z", player.getLocation().getZ());
                 if (args.length >= 2) {
-                    getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
+                    try {
+                        getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
+                    } catch (NumberFormatException e) {
+                        sender.sendMessage(ChatColor.RED + "Podaj poprawną liczbę jako promień, np. /strefa ustaw 20");
+                        return true;
+                    }
                 }
                 saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy kwadratowej!");
+                sender.sendMessage(ChatColor.GREEN + "Ustawiono środek strefy! Użyj /strefa promien <liczba>, aby zmienić promień, lub /wlaczchologram, aby go zobaczyć.");
                 return true;
             }
             if (args[0].equalsIgnoreCase("promien") && args.length >= 2) {
-                double nowyPromien = Double.parseDouble(args[1]);
-                getConfig().set("strefa.promien-bezpieczny", nowyPromien);
-                saveConfig();
-                sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień kwadratu na " + nowyPromien + " kratek.");
+                try {
+                    double nowyPromien = Double.parseDouble(args[1]);
+                    getConfig().set("strefa.promien-bezpieczny", nowyPromien);
+                    saveConfig();
+                    sender.sendMessage(ChatColor.GREEN + "Ustawiono bezpieczny promień strefy na " + nowyPromien + " kratek.");
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(ChatColor.RED + "Podaj poprawną liczbę, np. /strefa promien 20");
+                }
                 return true;
             }
             wyslijPomoc(sender);
