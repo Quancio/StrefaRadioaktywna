@@ -86,7 +86,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna v1.3.0 uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.3.1 uruchomiona!");
     }
 
     @Override
@@ -95,6 +95,15 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             bar.removeAll();
         }
         paskiGraczy.clear();
+    }
+
+    private void ustawModelPrzedmiotu(ItemMeta meta, String sciezka) {
+        try {
+            NamespacedKey modelKey = new NamespacedKey("strefaradioaktywna", sciezka);
+            meta.getClass().getMethod("setItemModel", NamespacedKey.class).invoke(meta, modelKey);
+        } catch (ReflectiveOperationException ignored) {
+            // Starsza wersja API bez setItemModel - pozostaje domyślny wygląd
+        }
     }
 
     private void zarejestrujReceptureJodu() {
@@ -119,6 +128,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             ));
             meta.setColor(Color.fromRGB(160, 82, 45));
             meta.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
+            ustawModelPrzedmiotu(meta, "plyn_lugola");
             meta.getPersistentDataContainer().set(kluczJodu, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
@@ -134,6 +144,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     ChatColor.GRAY + "Kliknij prawym przyciskiem, aby zjeść.",
                     ChatColor.YELLOW + "Anuluje promieniowanie na 5 minut."
             ));
+            ustawModelPrzedmiotu(meta, "grzybek");
             meta.getPersistentDataContainer().set(kluczGrzybka, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
@@ -150,6 +161,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     ChatColor.GRAY + "Załóż na głowę, aby chronić drogi oddechowe.",
                     ChatColor.GREEN + "Zmniejsza przyrost radiacji o " + red + "%."
             ));
+            ustawModelPrzedmiotu(meta, "maska_przeciwgazowa");
             meta.getPersistentDataContainer().set(kluczMaski, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
@@ -167,6 +179,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     ChatColor.GREEN + "Zmniejsza przyrost radiacji o " + red + "%."
             ));
             meta.addItemFlags(ItemFlag.HIDE_DYE);
+            ustawModelPrzedmiotu(meta, "kombinezon_ochronny");
             meta.getPersistentDataContainer().set(kluczKombinezonu, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
