@@ -6,6 +6,9 @@ commands:
   strefa:
     description: Zarzadzanie strefa radioaktywna
     permission: radiacja.admin
+  strefazchologramem:
+    description: Ustawia strefe radioaktywna z widoczna, przenikalna granica hologramowa
+    permission: radiacja.admin
   jod:
     description: Nadaje Plyn Lugola
     permission: radiacja.admin
