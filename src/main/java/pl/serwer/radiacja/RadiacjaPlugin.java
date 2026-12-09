@@ -3,11 +3,12 @@ package pl.serwer.radiacja;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarFlag;
 import org.bukkit.boss.BarStyle;
@@ -60,6 +61,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getPluginManager().registerEvents(this, this);
 
         Objects.requireNonNull(getCommand("strefa")).setExecutor(this);
+        Objects.requireNonNull(getCommand("strefazchologramem")).setExecutor(this);
         Objects.requireNonNull(getCommand("jod")).setExecutor(this);
         Objects.requireNonNull(getCommand("grzybek")).setExecutor(this);
         Objects.requireNonNull(getCommand("usungrzybek")).setExecutor(this);
@@ -68,7 +70,12 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             zarejestrujReceptureJodu();
         }
 
+        // Co 1 sekundę (20 ticków): aktualizacja radiacji i BossBara
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
+
+        // Co 0.25 sekundy (5 ticków): wyświetlanie przenikalnego hologramu granicy, jeśli aktywny
+        Bukkit.getScheduler().runTaskTimer(this, this::renderujHologramGranicy, 10L, 5L);
+
         getLogger().info("StrefaRadioaktywna uruchomiona!");
     }
 
@@ -176,16 +183,11 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         double srodekX = getConfig().getDouble("strefa.srodek-x", 0.0);
         double srodekZ = getConfig().getDouble("strefa.srodek-z", 0.0);
         double promienBezpieczny = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
-        double przyrost = getConfig().getDouble("strefa.przyrost-na-sekunde", 6.0);
+        double przyrost = getConfig().getDouble("strefa.przyrost-na-sekunde", 30.0);
         double spadek = getConfig().getDouble("strefa.spadek-na-sekunde", 3.0);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID uuid = player.getUniqueId();
-
-            if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
-                usunPasek(uuid);
-                continue;
-            }
 
             int czasGrzybka = czasGrzybkaGracza.getOrDefault(uuid, 0);
             if (czasGrzybka > 0) {
@@ -209,7 +211,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             double dx = Math.abs(loc.getX() - srodekX);
             double dz = Math.abs(loc.getZ() - srodekZ);
 
-            // Strefa kwadratowa: bezpieczny obszar to kwadrat [srodekX - promien, srodekX + promien] x [srodekZ - promien, srodekZ + promien]
+            // Strefa kwadratowa wokół środka (srodekX, srodekZ)
             double dystansKwadrat = Math.max(dx, dz);
             boolean wStrefie = dystansKwadrat > promienBezpieczny;
 
@@ -226,7 +228,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
 
                 radiacjaGracza.put(uuid, rad);
 
-                // BossBar widoczny TYLKO dla graczy znajdujących się wewnątrz strefy
+                // BossBar widoczny TYLKO wewnątrz strefy, niezależnie od trybu gry
                 aktualizujPasek(player, rad, Math.round(dystansKwadrat), czasJodu, czasGrzybka);
 
                 if (czasGrzybka <= 0) {
@@ -241,10 +243,64 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     }
                 }
             } else {
-                // Poza strefą: radiacja spada w tle, a BossBar jest całkowicie ukryty
+                // Poza strefą: radiacja spada w tle, a BossBar jest ukryty
                 rad = Math.max(0.0, rad - spadek);
                 radiacjaGracza.put(uuid, rad);
                 usunPasek(uuid);
+            }
+        }
+    }
+
+    private void renderujHologramGranicy() {
+        if (!getConfig().getBoolean("strefa.hologram-aktywny", false)) return;
+
+        String nazwaSwiata = getConfig().getString("strefa.swiat", "world");
+        World world = Bukkit.getWorld(nazwaSwiata);
+        if (world == null) return;
+
+        double srodekX = getConfig().getDouble("strefa.srodek-x", 0.0);
+        double srodekZ = getConfig().getDouble("strefa.srodek-z", 0.0);
+        double r = getConfig().getDouble("strefa.promien-bezpieczny", 2500.0);
+
+        double minX = srodekX - r;
+        double maxX = srodekX + r;
+        double minZ = srodekZ - r;
+        double maxZ = srodekZ + r;
+
+        Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(120, 255, 40), 1.6f);
+        double zasiegWidzenia = 48.0;
+
+        for (Player player : world.getPlayers()) {
+            Location pLoc = player.getLocation();
+            double px = pLoc.getX();
+            double py = pLoc.getY();
+            double pz = pLoc.getZ();
+
+            // Renderuj krawędzie kwadratu znajdujące się w zasięgu gracza (w pełni przenikalne cząsteczki)
+            // Ściany Z = minZ oraz Z = maxZ (wzdłuż osi X)
+            for (double wallZ : new double[]{minZ, maxZ}) {
+                if (Math.abs(pz - wallZ) <= zasiegWidzenia) {
+                    double startX = Math.max(minX, Math.floor(px - zasiegWidzenia));
+                    double endX = Math.min(maxX, Math.ceil(px + zasiegWidzenia));
+                    for (double x = startX; x <= endX; x += 1.5) {
+                        for (double dy = 0.2; dy <= 3.8; dy += 1.2) {
+                            player.spawnParticle(Particle.DUST, x, py + dy, wallZ, 1, 0, 0, 0, 0, dust);
+                        }
+                    }
+                }
+            }
+
+            // Ściany X = minX oraz X = maxX (wzdłuż osi Z)
+            for (double wallX : new double[]{minX, maxX}) {
+                if (Math.abs(px - wallX) <= zasiegWidzenia) {
+                    double startZ = Math.max(minZ, Math.floor(pz - zasiegWidzenia));
+                    double endZ = Math.min(maxZ, Math.ceil(pz + zasiegWidzenia));
+                    for (double z = startZ; z <= endZ; z += 1.5) {
+                        for (double dy = 0.2; dy <= 3.8; dy += 1.2) {
+                            player.spawnParticle(Particle.DUST, wallX, py + dy, z, 1, 0, 0, 0, 0, dust);
+                        }
+                    }
+                }
             }
         }
     }
@@ -343,6 +399,34 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             return true;
         }
 
+        if (command.getName().equalsIgnoreCase("strefazchologramem")) {
+            if (args.length >= 1 && args[0].equalsIgnoreCase("usun")) {
+                getConfig().set("strefa.hologram-aktywny", false);
+                saveConfig();
+                sender.sendMessage(ChatColor.YELLOW + "Wyłączono hologram granicy strefy (sama strefa nadal działa).");
+                return true;
+            }
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(ChatColor.RED + "Tej komendy może użyć tylko gracz w grze.");
+                return true;
+            }
+            getConfig().set("strefa.swiat", player.getWorld().getName());
+            getConfig().set("strefa.srodek-x", player.getLocation().getX());
+            getConfig().set("strefa.srodek-z", player.getLocation().getZ());
+            if (args.length >= 1) {
+                try {
+                    getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[0]));
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(ChatColor.RED + "Podaj poprawną liczbę jako promień, np. /strefazchologramem 100");
+                    return true;
+                }
+            }
+            getConfig().set("strefa.hologram-aktywny", true);
+            saveConfig();
+            sender.sendMessage(ChatColor.GREEN + "Ustawiono strefę radioaktywną z widoczną, przenikalną granicą hologramową!");
+            return true;
+        }
+
         if (command.getName().equalsIgnoreCase("strefa")) {
             if (args.length == 0) {
                 sender.sendMessage(ChatColor.YELLOW + "Użycie: /strefa ustaw [promien] | /strefa promien <liczba> | /strefa reload");
@@ -360,6 +444,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                 if (args.length >= 2) {
                     getConfig().set("strefa.promien-bezpieczny", Double.parseDouble(args[1]));
                 }
+                getConfig().set("strefa.hologram-aktywny", false);
                 saveConfig();
                 sender.sendMessage(ChatColor.GREEN + "Ustawiono nowy środek strefy!");
                 return true;
