@@ -3,7 +3,7 @@ strefa:
   srodek-x: 0.0
   srodek-z: 0.0
   promien-bezpieczny: 2500.0
-  przyrost-na-sekunde: 2.0
+  przyrost-na-sekunde: 6.0
   spadek-na-sekunde: 3.0
 
 jod:
