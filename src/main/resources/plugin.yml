@@ -1,5 +1,5 @@
 name: StrefaRadioaktywna
-version: 1.1.0
+version: 1.2.1
 main: pl.serwer.radiacja.RadiacjaPlugin
 api-version: '1.21'
 commands:
@@ -12,6 +12,10 @@ commands:
   usunhologram:
     description: Usuwa strefe hologramowa
     permission: radiacja.admin
+  ustawspawn:
+    description: Ustawia spawn dla wszystkich graczy po smierci
+    permission: radiacja.admin
+    aliases: [ustawspan]
   PlynLugola:
     description: Nadaje Plyn Lugola graczowi
     permission: radiacja.admin
