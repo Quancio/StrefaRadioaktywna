@@ -36,6 +36,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionType;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -86,7 +87,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
         Bukkit.getScheduler().runTaskTimer(this, this::aktualizujRadiacje, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::animujSwiat, 10L, 5L);
 
-        getLogger().info("StrefaRadioaktywna v1.3.1 uruchomiona!");
+        getLogger().info("StrefaRadioaktywna v1.3.6 uruchomiona!");
     }
 
     @Override
@@ -100,9 +101,68 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
     private void ustawModelPrzedmiotu(ItemMeta meta, String sciezka) {
         try {
             NamespacedKey modelKey = new NamespacedKey("strefaradioaktywna", sciezka);
-            meta.getClass().getMethod("setItemModel", NamespacedKey.class).invoke(meta, modelKey);
+            Method setItemModel = meta.getClass().getMethod("setItemModel", NamespacedKey.class);
+            setItemModel.invoke(meta, modelKey);
         } catch (ReflectiveOperationException ignored) {
-            // Starsza wersja API bez setItemModel - pozostaje domyślny wygląd
+        }
+    }
+
+    private void ustawWyposazenieModelu(ItemMeta meta, EquipmentSlot slot, String assetNamespace, String assetPath) {
+        try {
+            Method getEquippable = meta.getClass().getMethod("getEquippable");
+            Object equippable = getEquippable.invoke(meta);
+            if (equippable == null) {
+                Method setEquippable = meta.getClass().getMethod("setEquippable", equippableReturnType(meta));
+                Object built = buildEquippable(meta, slot, assetNamespace, assetPath);
+                if (built != null) {
+                    setEquippable.invoke(meta, built);
+                }
+                return;
+            }
+            NamespacedKey assetKey = new NamespacedKey(assetNamespace, assetPath);
+            try {
+                Method setAssetId = equippable.getClass().getMethod("setAssetId", NamespacedKey.class);
+                setAssetId.invoke(equippable, assetKey);
+            } catch (NoSuchMethodException ignored) {
+                Method setModel = equippable.getClass().getMethod("setModel", NamespacedKey.class);
+                setModel.invoke(equippable, assetKey);
+            }
+            try {
+                Method setSlot = equippable.getClass().getMethod("setSlot", EquipmentSlot.class);
+                setSlot.invoke(equippable, slot);
+            } catch (NoSuchMethodException ignored) {
+            }
+            Method setEquippable = meta.getClass().getMethod("setEquippable", equippable.getClass());
+            setEquippable.invoke(meta, equippable);
+        } catch (ReflectiveOperationException ignored) {
+        }
+    }
+
+    private Class<?> equippableReturnType(ItemMeta meta) {
+        try {
+            return meta.getClass().getMethod("getEquippable").getReturnType();
+        } catch (NoSuchMethodException e) {
+            return Object.class;
+        }
+    }
+
+    private Object buildEquippable(ItemMeta meta, EquipmentSlot slot, String assetNamespace, String assetPath) {
+        try {
+            Class<?> eqClass = equippableReturnType(meta);
+            Method builderMethod = eqClass.getMethod("builder", EquipmentSlot.class);
+            Object builder = builderMethod.invoke(null, slot);
+            NamespacedKey assetKey = new NamespacedKey(assetNamespace, assetPath);
+            try {
+                Method assetIdMethod = builder.getClass().getMethod("assetId", NamespacedKey.class);
+                assetIdMethod.invoke(builder, assetKey);
+            } catch (NoSuchMethodException ignored) {
+                Method modelMethod = builder.getClass().getMethod("model", NamespacedKey.class);
+                modelMethod.invoke(builder, assetKey);
+            }
+            Method buildMethod = builder.getClass().getMethod("build");
+            return buildMethod.invoke(builder);
+        } catch (ReflectiveOperationException ignored) {
+            return null;
         }
     }
 
@@ -162,6 +222,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
                     ChatColor.GREEN + "Zmniejsza przyrost radiacji o " + red + "%."
             ));
             ustawModelPrzedmiotu(meta, "maska_przeciwgazowa");
+            ustawWyposazenieModelu(meta, EquipmentSlot.HEAD, "strefaradioaktywna", "kombinezon");
             meta.getPersistentDataContainer().set(kluczMaski, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
@@ -180,6 +241,7 @@ public class RadiacjaPlugin extends JavaPlugin implements Listener, CommandExecu
             ));
             meta.addItemFlags(ItemFlag.HIDE_DYE);
             ustawModelPrzedmiotu(meta, "kombinezon_ochronny");
+            ustawWyposazenieModelu(meta, EquipmentSlot.CHEST, "strefaradioaktywna", "kombinezon");
             meta.getPersistentDataContainer().set(kluczKombinezonu, PersistentDataType.BYTE, (byte) 1);
             item.setItemMeta(meta);
         }
